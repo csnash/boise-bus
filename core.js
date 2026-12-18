@@ -313,6 +313,7 @@ export function nextDepartures({ index, routeData, from, to, routeIds, rt, now, 
           routeId, route: route.short || route.long, headsign: pattern.h,
           tripId: trip[0], stop: index.stops[pattern.s[leg.board]],
           scheduled, time: scheduled, live: false, status: 'scheduled',
+          ride: times[leg.alight] - times[leg.board], // seconds on board
         };
         const tu = rt.updates.get(trip[0]);
         const sameDay = !tu?.trip.startDate || tu.trip.startDate === date;
@@ -350,6 +351,7 @@ export function nextDepartures({ index, routeData, from, to, routeIds, rt, now, 
           }
         }
         if (dep.time < now - 60) continue;
+        dep.arrive = dep.time + dep.ride; // any lateness is assumed to carry through the ride
         out.push(dep);
       }
     }
@@ -386,4 +388,35 @@ export function alertsFor(alertFeed, routes, now) {
     if (!a.periods.length) return true;
     return a.periods.some((p) => (!p.start || p.start <= now) && (!p.end || p.end >= now));
   });
+}
+
+// ---------- Trips between saved places ----------
+
+// Routes with a bus that runs from one place to the other, in that direction.
+export function directRoutes(index, fromPlace, toPlace) {
+  const { from, to } = legPlaces(index, fromPlace, toPlace);
+  return index.routes.filter((r) => r.patterns.some((p) => legOnPattern(p.s, from, to)));
+}
+
+export const MIN_CHANGE_SECONDS = 180;
+
+// Two-bus trips that change at `via`. Each first bus is paired with the earliest second bus
+// leaving at least MIN_CHANGE_SECONDS after it is expected to arrive.
+export function tripsWithChange({ index, routeData, fromPlace, viaPlace, toPlace, rt, now, limit = 3 }) {
+  const first = legPlaces(index, fromPlace, viaPlace), second = legPlaces(index, viaPlace, toPlace);
+  const ids = (a, b) => directRoutes(index, a, b).map((r) => r.id);
+  const legs1 = nextDepartures({ index, routeData, ...first, routeIds: ids(fromPlace, viaPlace), rt, now, limit: 8 })
+    .filter((d) => d.status !== 'canceled' && d.status !== 'skipped');
+  const legs2 = nextDepartures({ index, routeData, ...second, routeIds: ids(viaPlace, toPlace), rt, now, limit: 40 })
+    .filter((d) => d.status !== 'canceled' && d.status !== 'skipped');
+  const byConnection = new Map();
+  for (const a of legs1) {
+    const i = legs2.findIndex((d) => d.time >= a.arrive + MIN_CHANGE_SECONDS && d.tripId !== a.tripId);
+    if (i < 0) continue;
+    const b = legs2[i];
+    if (b.time - a.arrive > 90 * 60) continue; // not a connection anyone would wait for
+    // If two first buses catch the same second bus, keep the later one (less waiting).
+    byConnection.set(b.tripId + '|' + b.scheduled, { first: a, second: b, wait: b.time - a.arrive, backup: legs2[i + 1] || null });
+  }
+  return [...byConnection.values()].sort((x, y) => x.first.time - y.first.time).slice(0, limit);
 }

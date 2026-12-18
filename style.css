@@ -70,3 +70,31 @@ button:disabled { opacity: .45; cursor: default; }
 footer { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: .75rem; }
 footer p { margin: .4rem 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Trip box, stop picker and saved stops */
+.trip { border: 3px solid var(--accent); border-radius: .9rem; background: var(--card); padding: .8rem 1rem; display: grid; gap: .6rem; margin: .5rem 0 1rem; }
+.trip small, h2.small { display: block; color: var(--dim); font-size: .9rem; font-weight: 600; margin: 0; }
+.trip strong { display: block; font-size: 1.2rem; overflow-wrap: anywhere; }
+.sub { display: block; color: var(--dim); font-size: .9rem; overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; }
+#picker { margin-bottom: 1rem; display: grid; gap: .5rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.chips button[aria-pressed="true"] { border: 3px solid var(--accent); font-weight: 700; }
+.chips button[aria-pressed="true"]::before { content: "✓ "; color: var(--accent); }
+.steps { list-style: none; margin: .7rem 0 0; padding: 0; display: grid; gap: .7rem; }
+.steps li.leg { display: grid; grid-template-columns: 1.9rem 1fr; gap: .7rem; }
+.steps .n { width: 1.8rem; height: 1.8rem; border: 2px solid var(--text); border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .95rem; }
+.steps p { margin: .3rem 0 0; }
+.steps li.change { border-top: 2px dashed var(--line); border-bottom: 2px dashed var(--line); padding: .45rem 0; font-weight: 700; }
+#places { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .5rem; }
+#places li { background: var(--card); border: 2px solid var(--line); border-radius: .75rem; padding: .7rem .9rem; }
+#places .head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+#places .head strong { overflow-wrap: anywhere; }
+#places .edit { display: grid; gap: .5rem; margin-top: .7rem; }
+.field-label { display: block; font-weight: 700; margin: .5rem 0 .4rem; }
+input[type="text"], select {
+  width: 100%; background: var(--bg); color: var(--text); border: 2px solid var(--line);
+  border-radius: .75rem; padding: .7rem .9rem; min-height: 3rem; font: inherit;
+}
+.usual { display: grid; gap: .4rem; }
+.usual label { color: var(--dim); font-size: .95rem; }

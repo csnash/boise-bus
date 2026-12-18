@@ -13,14 +13,25 @@
 <body>
 <header>
   <h1>Boise Bus</h1>
-  <button id="edit" class="quiet" hidden>Change stops</button>
+  <button id="mode" class="quiet" hidden>Edit stops</button>
 </header>
 
 <main id="live" hidden>
-  <div class="toggle" role="group" aria-label="Which stop are you at?">
-    <button id="at-morning" aria-pressed="false"><small>Start of day</small><span></span></button>
-    <button id="at-evening" aria-pressed="false"><small>End of day</small><span></span></button>
-  </div>
+  <section class="trip" aria-label="Your trip">
+    <div><small>I'm at</small><strong id="from-label"></strong><span id="from-stop" class="sub"></span></div>
+    <div><small>Going to</small><strong id="to-label"></strong><span id="to-stop" class="sub"></span></div>
+    <div class="row">
+      <button id="swap" class="quiet">Swap direction</button>
+      <button id="pick" class="quiet" aria-expanded="false">Different trip</button>
+    </div>
+  </section>
+  <section id="picker" hidden>
+    <h2 class="small">I'm at</h2>
+    <div id="pick-from" class="chips"></div>
+    <h2 class="small">Going to</h2>
+    <div id="pick-to" class="chips"></div>
+  </section>
+  <p id="summary" class="meta"></p>
   <div id="banner" class="banner" hidden></div>
   <div id="alerts"></div>
   <ol id="departures" aria-live="polite"></ol>
@@ -29,21 +40,20 @@
 </main>
 
 <main id="setup" hidden>
-  <p class="intro">Pick the two stops where your day's rides begin. Your choices stay on this device and are never sent anywhere.</p>
-  <section>
-    <h2>1. Where do you catch the bus at the start of the day?</h2>
-    <div class="picker" data-which="morning"></div>
+  <h2>Your stops</h2>
+  <p class="meta">Give a stop your own label if you like. Stops and labels are saved on this device only and never sent anywhere.</p>
+  <ul id="places"></ul>
+  <label for="add-stop" class="field-label">Add a stop</label>
+  <div class="picker"><input type="search" id="add-stop" placeholder="Type a stop or street name" autocomplete="off"><ul id="add-results"></ul></div>
+  <section id="usual" hidden>
+    <h2>Usual trip</h2>
+    <p class="meta">Opens pre-selected, so a normal day needs no taps. After noon it runs the other way.</p>
+    <div class="usual">
+      <label for="usual-from">Before noon, from</label><select id="usual-from"></select>
+      <label for="usual-to">to</label><select id="usual-to"></select>
+    </div>
   </section>
-  <section>
-    <h2>2. Where do you catch it at the end of the day?</h2>
-    <div class="picker" data-which="evening"></div>
-  </section>
-  <section id="routes-section" hidden>
-    <h2>3. Which routes do you ride?</h2>
-    <p id="routes-note" class="meta"></p>
-    <div id="routes"></div>
-  </section>
-  <button id="save" class="primary wide" disabled>Save</button>
+  <p id="setup-note" class="meta"></p>
 </main>
 
 <p id="loading" class="meta">Loading schedule…</p>
