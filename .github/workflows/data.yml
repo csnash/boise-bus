@@ -1,0 +1,36 @@
+name: Update schedule data
+on:
+  schedule:
+    - cron: '17 10 * * *'   # nightly, about 3-4 am in Boise
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/**', '.github/workflows/data.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      FEEDS: https://s3.amazonaws.com/etatransit.gtfs/valleyregionaltransit.etaspot.net
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download VRT schedule and rebuild data
+        run: |
+          curl -sSf -o /tmp/gtfs.zip "$FEEDS/gtfs.zip"
+          rm -rf data/routes
+          python3 scripts/build_data.py /tmp/gtfs.zip data
+      - name: Snapshot live feeds for testing (manual and code-change runs only)
+        if: github.event_name != 'schedule'
+        run: |
+          mkdir -p data/sample
+          for f in alerts position_updates trip_updates; do
+            curl -sS -D "data/sample/$f.headers.txt" -H "Origin: https://${{ github.repository_owner }}.github.io" \
+              -o "data/sample/$f.pb" "$FEEDS/$f.pb"
+          done
+      - name: Commit if anything changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || (git commit -m "Update VRT schedule data" && git push)

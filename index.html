@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Boise Bus">
+<title>Boise Bus</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Boise Bus</h1>
+  <button id="edit" class="quiet" hidden>Change stops</button>
+</header>
+
+<main id="live" hidden>
+  <div class="toggle" role="group" aria-label="Which stop are you at?">
+    <button id="at-morning" aria-pressed="false"><small>Start of day</small><span></span></button>
+    <button id="at-evening" aria-pressed="false"><small>End of day</small><span></span></button>
+  </div>
+  <div id="banner" class="banner" hidden></div>
+  <div id="alerts"></div>
+  <ol id="departures" aria-live="polite"></ol>
+  <p id="freshness" class="meta"></p>
+  <button id="refresh" class="quiet wide">Refresh now</button>
+</main>
+
+<main id="setup" hidden>
+  <p class="intro">Pick the two stops where your day's rides begin. Your choices stay on this device and are never sent anywhere.</p>
+  <section>
+    <h2>1. Where do you catch the bus at the start of the day?</h2>
+    <div class="picker" data-which="morning"></div>
+  </section>
+  <section>
+    <h2>2. Where do you catch it at the end of the day?</h2>
+    <div class="picker" data-which="evening"></div>
+  </section>
+  <section id="routes-section" hidden>
+    <h2>3. Which routes do you ride?</h2>
+    <p id="routes-note" class="meta"></p>
+    <div id="routes"></div>
+  </section>
+  <button id="save" class="primary wide" disabled>Save</button>
+</main>
+
+<p id="loading" class="meta">Loading schedule…</p>
+
+<footer>
+  <p>Schedule and live data from Valley Regional Transit's open GTFS feeds (CC BY 3.0). This is an independent project, not run by VRT.</p>
+  <p id="schedule-date"></p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
