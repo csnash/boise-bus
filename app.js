@@ -91,7 +91,7 @@ function renderRoutes() {
   let note = 'These routes run between your two stops. Untick any you don\'t ride.';
   let preselect = true;
   if (!options.length) {
-    const near = new Set([...C.placeStops(index, draft.morning), ...C.placeStops(index, draft.evening)]);
+    const near = new Set([...C.placeStops(index, draft.morning).keys(), ...C.placeStops(index, draft.evening).keys()]);
     options = index.routes.filter((r) => r.patterns.some((p) => p.s.some((s) => near.has(s))));
     note = 'No single route runs between these two stops, so here is every route serving either one. Tick the ones you ride.';
     preselect = false;
@@ -173,34 +173,37 @@ function render() {
   const now = Date.now() / 1000;
   $('at-morning').setAttribute('aria-pressed', at === 'morning');
   $('at-evening').setAttribute('aria-pressed', at === 'evening');
-  const from = C.placeStops(index, settings[at]);
-  const to = C.placeStops(index, settings[at === 'morning' ? 'evening' : 'morning']);
+  const { from, to } = C.legPlaces(index, settings[at], settings[at === 'morning' ? 'evening' : 'morning']);
   const fresh = lastFetch && now - lastFetch < 120;
   const rt = fresh ? C.indexRealtime(feeds.trips, feeds.vehicles) : C.indexRealtime(null, null);
   const deps = C.nextDepartures({ index, routeData, from, to, routeIds: settings.routes, rt, now, limit: 5 });
 
   $('banner').hidden = fresh;
   if (!fresh) {
-    $('banner').innerHTML = `<strong>Live data unavailable — showing the printed schedule only.</strong>${
-      liveError ? esc(liveError) : 'Trying again shortly.'}`;
+    $('banner').innerHTML = '<strong>Live data unavailable. These are printed schedule times only.</strong>Trying again shortly.';
   }
 
   $('departures').innerHTML = deps.length ? deps.map((d, i) => {
     const mins = Math.round((d.time - now) / 60);
     const off = d.status === 'canceled' || d.status === 'skipped';
-    const when = mins <= 0 ? 'Now' : mins < 60 ? `${mins} <small>min</small>` : clock(d.time);
+    const tomorrow = C.localDate(d.time * 1000, index.tz) !== C.localDate(now * 1000, index.tz);
+    const when = mins <= 0 ? 'Now' : mins < 60 ? `${mins} <small>min</small>` : clock(d.time) + (tomorrow ? ' <small>tomorrow</small>' : '');
     let status;
     if (d.status === 'canceled') status = '<span class="tag">CANCELED</span>This trip is not running.';
     else if (d.status === 'skipped') status = '<span class="tag">SKIPS THIS STOP</span>';
     else if (d.live) {
       const late = Math.round((d.time - d.scheduled) / 60);
       status = `<span class="tag live">LIVE</span>${late > 0 ? `${late} min late` : late < 0 ? `${-late} min early` : 'On time'}`;
-    } else status = '<span class="tag">SCHEDULE ONLY</span>No live prediction for this trip yet.';
+    } else if (d.status === 'estimated') {
+      const late = Math.round((d.time - d.scheduled) / 60);
+      status = `<span class="tag live">ESTIMATE</span>About ${late} min late: its bus is running late on the trip before this one.`;
+    } else if (d.status === 'tracked') status = '<span class="tag live">BUS TRACKED</span>Its bus is due in on time from its previous trip.';
+    else status = '<span class="tag">SCHEDULE ONLY</span>No live information for this trip yet.';
     let bus = '';
     if (d.vehicle) {
       const v = d.vehicle, age = v.timestamp ? now - v.timestamp : null;
-      const where = v.stopsAway > 0 ? `${v.stopsAway} stop${v.stopsAway === 1 ? '' : 's'} away (${distance(v.metres)})`
-        : v.stopsAway === 0 ? `at or approaching this stop (${distance(v.metres)})` : `${distance(v.metres)} away`;
+      const where = v.stopsAway > 0 ? `${v.stopsAway} stop${v.stopsAway === 1 ? '' : 's'} before yours (${distance(v.metres)} away)`
+        : v.stopsAway === 0 ? `heading to your stop next (${distance(v.metres)} away)` : `${distance(v.metres)} away`;
       bus = `<p>Bus${v.label ? ' ' + esc(v.label) : ''} is ${where}${age != null ? ` · located ${ago(age)}${age > 120 ? ', may be stale' : ''}` : ''}.</p>`;
     } else if (d.inbound) {
       const v = d.inbound, age = v.timestamp ? now - v.timestamp : null;
@@ -213,7 +216,7 @@ function render() {
       <p>${status}</p>${bus}</li>`;
   }).join('') : '<li class="empty">No more buses on your routes from this stop in the next 20 hours.</li>';
 
-  const alerts = fresh ? C.alertsFor(feeds.alerts, settings.routes, now) : [];
+  const alerts = fresh ? C.alertsFor(feeds.alerts, index.routes.filter((r) => settings.routes.includes(r.id)), now) : [];
   $('alerts').innerHTML = alerts.map((a) =>
     `<details class="alert"><summary>Service alert: ${esc(a.header || 'see details')}</summary><p>${esc(a.description)}</p></details>`).join('');
 

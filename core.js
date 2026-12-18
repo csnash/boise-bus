@@ -190,31 +190,46 @@ export function metres(lat1, lon1, lat2, lon2) {
   return Math.sqrt(x * x + y * y) * 6371000;
 }
 
-export const PLACE_RADIUS_M = 200;
+export const BOARD_RADIUS_M = 120;   // stops you would walk to and board at
+export const ARRIVE_RADIUS_M = 250;  // stops that count as "gets me there"
 
 // A "place" is every stop close to the chosen one, so either side of the street counts.
-export function placeStops(index, place) {
-  const set = new Set();
+// Returns Map(stop index -> metres from the chosen point).
+export function placeStops(index, place, radius = BOARD_RADIUS_M) {
+  const near = new Map();
   index.stops.forEach((s, i) => {
-    if (metres(place.lat, place.lon, s[3], s[4]) <= PLACE_RADIUS_M) set.add(i);
+    const d = metres(place.lat, place.lon, s[3], s[4]);
+    if (d <= radius) near.set(i, d);
   });
-  return set;
+  return near;
 }
 
 // Where on this stop pattern would you board at `from` to reach `to`? null if it doesn't go.
+// If the pattern passes several stops of the boarding place, the one nearest the chosen point wins.
 export function legOnPattern(stops, from, to) {
-  let board = -1;
-  for (let j = 0; j < stops.length; j++) {
-    if (to.has(stops[j]) && board >= 0 && !from.has(stops[j])) return { board, alight: j };
-    if (from.has(stops[j])) board = j;
+  let best = null;
+  for (let i = 0; i < stops.length; i++) {
+    if (!from.has(stops[i])) continue;
+    for (let j = i + 1; j < stops.length; j++) {
+      if (from.has(stops[j])) continue;
+      if (to.has(stops[j])) {
+        const d = from.get(stops[i]);
+        if (!best || d <= best.d) best = { board: i, alight: j, d };
+        break;
+      }
+    }
   }
-  return null;
+  return best;
+}
+
+export function legPlaces(index, fromPlace, toPlace) {
+  return { from: placeStops(index, fromPlace, BOARD_RADIUS_M), to: placeStops(index, toPlace, ARRIVE_RADIUS_M) };
 }
 
 export function routesBetween(index, a, b) {
-  const A = placeStops(index, a), B = placeStops(index, b);
+  const ab = legPlaces(index, a, b), ba = legPlaces(index, b, a);
   return index.routes.filter((r) =>
-    r.patterns.some((p) => legOnPattern(p.s, A, B) || legOnPattern(p.s, B, A)));
+    r.patterns.some((p) => legOnPattern(p.s, ab.from, ab.to) || legOnPattern(p.s, ba.from, ba.to)));
 }
 
 // ---------- Next departures ----------
@@ -312,18 +327,26 @@ export function nextDepartures({ index, routeData, from, to, routeIds, rt, now, 
         }
         const v = rt.vehicles.get(trip[0]);
         if (v && sameDay) {
-          dep.vehicle = vehicleInfo(v, pattern, leg.board, dep.stop, index);
+          dep.vehicle = vehicleInfo(v, tu, pattern, leg.board, dep.stop);
           if (dep.vehicle.stopsAway != null && dep.vehicle.stopsAway < 0 && !dep.live) continue; // already gone by
-        } else if (trip[5]) {
-          // Bus not on this trip yet: is it still finishing the previous trip of its block?
-          const prev = previousInBlock(data, routeData, trip, date, services);
-          const pv = prev && rt.vehicles.get(prev[0]);
+        } else if (!tu && trip[5]) {
+          // The bus has not started this trip. Is it still finishing the previous trip of its block?
+          const ptu = rt.updates.get(trip[5]), pv = rt.vehicles.get(trip[5]);
           if (pv) {
             dep.inbound = {
-              label: pv.vehicle?.label || pv.vehicle?.id || '',
+              label: pv.vehicle?.id || '',
               metres: Math.round(metres(pv.lat, pv.lon, dep.stop[3], dep.stop[4])),
               timestamp: pv.timestamp || null,
             };
+          }
+          const last = ptu?.stops[ptu.stops.length - 1];
+          const ev = last && (last.arrival || last.departure);
+          if (ev && ptu.trip.rel !== 3) {
+            const prevEnd = dayStart + trip[6];
+            const arrives = ev.time ? ev.time : prevEnd + (ev.delay || 0);
+            const shift = Math.max(0, arrives - (dayStart + times[0]));
+            dep.status = 'tracked';
+            if (shift >= 60) { dep.time = scheduled + shift; dep.status = 'estimated'; }
           }
         }
         if (dep.time < now - 60) continue;
@@ -335,40 +358,31 @@ export function nextDepartures({ index, routeData, from, to, routeIds, rt, now, 
   return out.slice(0, limit);
 }
 
-function vehicleInfo(v, pattern, board, stop, index) {
-  let at = v.seq != null ? pattern.q.indexOf(v.seq) : -1;
-  if (at < 0 && v.stopId != null) at = pattern.stopIds.indexOf(v.stopId);
-  if (at < 0) {
-    // No stop reported: use the nearest stop on the pattern.
-    let best = Infinity;
-    pattern.s.forEach((si, i) => {
-      const d = metres(v.lat, v.lon, index.stops[si][3], index.stops[si][4]);
-      if (d < best) { best = d; at = i; }
-    });
-  }
+function vehicleInfo(v, tu, pattern, board, stop) {
+  // The first stop listed in a trip update is the next stop the bus will serve.
+  let next = -1;
+  if (tu?.stops.length) {
+    const s = tu.stops[0];
+    next = s.seq != null ? pattern.q.indexOf(s.seq) : pattern.stopIds.indexOf(s.stopId);
+  } else if (v.seq != null) next = pattern.q.indexOf(v.seq);
+  else if (v.stopId != null) next = pattern.stopIds.indexOf(v.stopId);
   return {
-    label: v.vehicle?.label || v.vehicle?.id || '',
+    label: v.vehicle?.id || '',
     metres: Math.round(metres(v.lat, v.lon, stop[3], stop[4])),
-    stopsAway: at >= 0 ? board - at : null,
+    stopsAway: next >= 0 ? board - next : null,
     timestamp: v.timestamp || null,
   };
 }
 
-function previousInBlock(data, routeData, trip, date, services) {
-  let best = null;
-  for (const d of Object.values(routeData)) {
-    for (const t of d.trips) {
-      if (t[5] !== trip[5] || t[1] !== trip[1] || t === trip) continue;
-      if (t[3] < trip[3] && (!best || t[3] > best[3])) best = t;
-    }
-  }
-  return best;
-}
-
-export function alertsFor(alertFeed, routeIds, now) {
-  const want = new Set(routeIds);
+// VRT's alerts are sometimes tagged with the wrong route id, so the route numbers named in
+// the headline count too.
+export function alertsFor(alertFeed, routes, now) {
+  const ids = new Set(routes.map((r) => r.id));
+  const names = new Set(routes.map((r) => String(r.short)));
   return (alertFeed?.alerts || []).filter((a) => {
-    if (!a.routes.some((r) => want.has(r))) return false;
+    const m = /\broutes?\s+((?:\d+[\s,&]*(?:and\s+)?)+)/i.exec(a.header || '');
+    const named = m ? m[1].match(/\d+/g) : [];
+    if (!a.routes.some((r) => ids.has(r)) && !named.some((n) => names.has(n))) return false;
     if (!a.periods.length) return true;
     return a.periods.some((p) => (!p.start || p.start <= now) && (!p.end || p.end >= now));
   });

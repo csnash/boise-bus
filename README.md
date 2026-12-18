@@ -14,6 +14,7 @@ Your stops and routes are saved only in your own browser. The site has no accoun
 - `core.js` decodes the GTFS Realtime feeds (trip updates, vehicle positions, alerts) and works out the next departures.
 - `app.js`, `index.html`, `style.css` are the page. The display is always light-on-dark and uses words, not colour, for status.
 - `config.js` holds the feed addresses.
+- `relay/worker.js` is a small Cloudflare Worker that passes VRT's live feeds through so a web page is allowed to read them. Without it the page shows schedule times only.
 
 ## Data
 

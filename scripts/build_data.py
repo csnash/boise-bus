@@ -97,6 +97,24 @@ def main(zip_path, out_dir):
         deltas = [b - a for a, b in zip(times, times[1:])]
         R["trips"].append([trip_id, t["service_id"], p, times[0], deltas, t.get("block_id", "")])
 
+    # For each trip, note the trip the same bus runs just before it (same block), so the page
+    # can tell when a bus will start late because it is still finishing its previous trip.
+    blocks = collections.defaultdict(list)
+    for R in per_route.values():
+        for t in R["trips"]:
+            if t[5]:
+                blocks[(t[1], t[5])].append(t)
+    for chain in blocks.values():
+        chain.sort(key=lambda t: t[3])
+        for prev, cur in zip(chain, chain[1:]):
+            prev_end = prev[3] + sum(prev[4])
+            if prev_end <= cur[3] + 1800:
+                cur[5:] = [prev[0], prev_end]
+    for R in per_route.values():
+        for t in R["trips"]:
+            if len(t) == 6:
+                t[5:] = []          # no usable previous trip
+
     os.makedirs(os.path.join(out_dir, "routes"), exist_ok=True)
     routes, used = [], set()
     for r in routes_raw:
